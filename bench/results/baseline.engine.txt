@@ -1,0 +1,6 @@
+# baseline: what the engine placed where (from its own start-up log)
+[strata] 2026-11-28 08:20:52 engine started: strata-inkling --serve --native Inkling-2-Mini-SQ-10.strata --max-context 32768 --vision Inkling-2-Mini-Vision-v2.strata --vram-experts-gb 7.21 --ram-experts-gb 0.81 --draft off
+[InkCUDA] Loaded Inkling-2-Mini-SQ-10.strata (SQ-10): trunk=1.87 GB (0.44s), experts=2698 VRAM / 374 host (4.81s, hyb=1, promo=0, pf_buf=64MB), sm120_tc=0, screen=0
+[InkCUDA] Auto Host KV Offload (kv_fmt=0, 2.20 GiB free VRAM): global KV = 5888 VRAM + 26880 mapped host tokens (840.0 MiB host RAM, max_ctx=32768)
+[InkCUDA] memory: 2422 MiB free after load, runner+KV took 1386 MiB (max_batch=512), DSpark took 0 MiB, 1036 MiB free now
+# nvidia-smi: NVIDIA GeForce RTX 3060, 10905 MiB, 12288 MiB, 4, 4

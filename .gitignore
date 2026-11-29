@@ -1,0 +1,7 @@
+# model files, engine state, API key (bind-mounted into the container at /data)
+/data/
+.env
+# benchmark raw output
+/bench/raw/
+__pycache__/
+*.pyc

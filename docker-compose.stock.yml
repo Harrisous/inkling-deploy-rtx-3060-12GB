@@ -1,0 +1,45 @@
+# Inkling 2 Mini on one 12 GB NVIDIA card (RTX 3060) with the official Strata image: nothing is built.
+#
+# About 7 percent slower on short prompts than docker-compose.yml (the patched engine) and drafting stops
+# earlier on very long conversations; everything else is the same. See README.md for the numbers.
+#
+#   ./scripts/init-env.sh
+#   docker compose -f docker-compose.stock.yml up -d
+#   docker compose -f docker-compose.stock.yml logs -f
+services:
+  inkling:
+    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata:0.2.23-cuda13}
+    container_name: ${CONTAINER_NAME:-inkling-2-mini}
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    restart: ${RESTART_POLICY:-no}
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:${HOST_PORT:-8090}:8080"
+    environment:
+      FAMILY: inkling-2-mini
+      MODEL: ${MODEL:-SQ-10}
+      CONTEXT: ${CONTEXT:-32k}
+      PARALLEL: ${PARALLEL:-1}
+      VISION: ${VISION:-cpu}
+      KV: ${KV-fp8}
+      DRAFTING: ${DRAFTING-dflash2}
+      # The shipped engine holds back a fixed 1.7 GiB after the conversation memory when DFlash 2 is loaded, so the
+      # only way to keep a 16K-token window of that memory on the card is to put fewer experts there (6.75 GiB).
+      STRATA_SET: ${STRATA_SET_STOCK-draft=on vram-experts-gb=6.75 ram-experts-gb=off STRATA_INK_VERIFY_SHARED_KV=1}
+      TUNE: ${TUNE:-skip}
+      PRESET: ${PRESET:-docker}
+      API_KEY: ${API_KEY:?API_KEY is not set - run ./scripts/init-env.sh first}
+    volumes:
+      - ${DATA_DIR:-./data}:/data
+    tmpfs:
+      - /run:uid=${HOST_UID:-1000},gid=${HOST_GID:-1000},mode=0755
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${GPU_ID:-0}"]
+              capabilities: [gpu]
+    ulimits:
+      memlock: { soft: -1, hard: -1 }
+    shm_size: 2gb
+    stop_grace_period: 2m

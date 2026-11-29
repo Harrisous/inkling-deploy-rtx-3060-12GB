@@ -1,0 +1,63 @@
+# Inkling 2 Mini on one 12 GB NVIDIA card (RTX 3060), served by the Strata engine with the DFlash 2 drafter.
+#
+# This is the fastest setup of the two in this repository: the official Strata image with its Inkling engine
+# rebuilt from source plus the patches in engine/patches (see engine/Dockerfile and README.md).
+# The image is built on the first `up` (about 10 minutes, once). For the official image with no build, use
+# docker-compose.stock.yml instead.
+#
+#   ./scripts/init-env.sh        # writes .env (API key, your uid/gid)
+#   docker compose up -d         # the first start builds the engine and downloads the model (about 11.7 GB, resumable)
+#   docker compose logs -f
+#
+# Every setting below is read from .env; .env.example documents them.
+services:
+  inkling:
+    image: ${PATCHED_IMAGE:-inkling-strata:0.2.23-cuda13-vramtune}
+    build:
+      context: ./engine
+      args:
+        CUDA_ARCHS: ${CUDA_ARCHS:-86}      # 86 = RTX 30. See engine/Dockerfile for other cards.
+    container_name: ${CONTAINER_NAME:-inkling-2-mini}
+    # Run as the host user so the files in ./data are not owned by root.
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    restart: ${RESTART_POLICY:-no}
+    ports:
+      # 127.0.0.1 = this computer only. Set BIND_ADDR=0.0.0.0 to share on your network (keep the API key).
+      - "${BIND_ADDR:-127.0.0.1}:${HOST_PORT:-8090}:8080"
+    environment:
+      FAMILY: inkling-2-mini
+      MODEL: ${MODEL:-SQ-10}
+      CONTEXT: ${CONTEXT:-32k}
+      PARALLEL: ${PARALLEL:-1}
+      VISION: ${VISION:-cpu}
+      # fp8 halves the conversation memory, so a 16K-token window of it fits on the card next to the experts.
+      KV: ${KV-fp8}
+      # dflash2 asks for the drafter by name, which skips the launcher's "is drafting faster here?" probe.
+      DRAFTING: ${DRAFTING-dflash2}
+      # The tuned placement for a 12 GiB card. Each item is explained in README.md ("What the settings do"):
+      #   draft=on                               load DFlash 2 although a few experts then live in RAM
+      #   vram-experts-gb / ram-experts-gb       7.22 GiB of experts on the card, the cold rest in pinned RAM
+      #   STRATA_INK_KV_WS_RESERVE_MIB           (patch) leave room for a 16K-token conversation window on the card
+      #   STRATA_INK_VERIFY_SHARED_KV            read the conversation memory once per verify step, not once per row
+      #   STRATA_INK_DFLASH2_CTX_COST_START      (patch) keep drafting at full width inside that window
+      STRATA_SET: ${STRATA_SET-draft=on vram-experts-gb=7.22 ram-experts-gb=off STRATA_INK_KV_WS_RESERVE_MIB=1245 STRATA_INK_VERIFY_SHARED_KV=1 STRATA_INK_DFLASH2_CTX_COST_START=window}
+      TUNE: ${TUNE:-skip}
+      PRESET: ${PRESET:-docker}
+      API_KEY: ${API_KEY:?API_KEY is not set - run ./scripts/init-env.sh first}
+    volumes:
+      # The model, the drafter, presets, logs and the key. Survives image updates.
+      - ${DATA_DIR:-./data}:/data
+    tmpfs:
+      # The entrypoint keeps a small state file here; the container does not run as root, so it gets its own /run.
+      - /run:uid=${HOST_UID:-1000},gid=${HOST_GID:-1000},mode=0755
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${GPU_ID:-0}"]
+              capabilities: [gpu]
+    ulimits:
+      memlock: { soft: -1, hard: -1 }   # the engine pins the RAM it uses for the model
+    shm_size: 2gb
+    stop_grace_period: 2m               # the model drains and unloads on `docker compose down`

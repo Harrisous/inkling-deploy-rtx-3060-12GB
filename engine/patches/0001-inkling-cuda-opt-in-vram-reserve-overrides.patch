@@ -1,0 +1,114 @@
+diff --git a/engine/include/strata/core/ink_vram_tune.hpp b/engine/include/strata/core/ink_vram_tune.hpp
+new file mode 100644
+index 0000000..6f370c0
+--- /dev/null
++++ b/engine/include/strata/core/ink_vram_tune.hpp
+@@ -0,0 +1,30 @@
++// Opt-in VRAM sizing overrides for strata-inkling on CUDA (host-only, no GPU dependency).
++//
++// The engine sets memory aside in four fixed steps before and after it places the experts. The steps were sized on the cards the
++// project could measure; on a 12 GiB sm_86 card (RTX 3060) with SQ-10 and the DFlash 2 drafter they add up to about 0.7 GiB more
++// than the engine then uses, and that is exactly the room 300-370 experts need to stay on the card. Each variable below replaces
++// one of those fixed numbers with a value in MiB. With none of them set every number is the shipped one, bit for bit.
++//
++//   STRATA_INK_SAFETY_FLOOR_MIB      the free memory kept for the system (Linux: 384 MiB up to 10 GiB cards, else 512 MiB)
++//   STRATA_INK_DFLASH2_RESERVE_MIB   what a non-RTX-50 card holds back when DFlash 2 is the drafter (1850 MiB)
++//   STRATA_INK_HYBRID_RESERVE_MIB    what stays free of experts on a hybrid load (max(reserve, 1408 MiB + half the floor))
++//   STRATA_INK_SCREEN_MIN_FREE_MIB   free memory needed before the Q8 unembed screen is built (2048 MiB); DFlash 2 needs the screen
++//   STRATA_INK_KV_WS_RESERVE_MIB     what the K/V window leaves for the workspaces and the drafter allocated after it
++//
++// MIT License
++#pragma once
++
++#include <cstdlib>
++
++namespace strata::core {
++
++// NAME as a whole number of MiB; -1 when it is unset, empty, negative or not a number.
++inline long long ink_tune_mib(const char* name) noexcept {
++    const char* e = std::getenv(name);
++    if (!e || !*e) return -1;
++    char* end = nullptr;
++    const long long v = std::strtoll(e, &end, 10);
++    return (end && *end == '\0' && v >= 0 && v <= (1ll << 20)) ? v : -1;
++}
++
++}  // namespace strata::core
+diff --git a/engine/src/inkling2/cuda/ink_cuda_backend.cu b/engine/src/inkling2/cuda/ink_cuda_backend.cu
+index 80f1e8d..d6a892c 100644
+--- a/engine/src/inkling2/cuda/ink_cuda_backend.cu
++++ b/engine/src/inkling2/cuda/ink_cuda_backend.cu
+@@ -17,6 +17,7 @@
+ #include "strata/core/arch_probe.hpp"
+ #include "strata/core/ink_chunk.hpp"
+ #include "strata/core/ink_draft_rule.hpp"
++#include "strata/core/ink_vram_tune.hpp"
+ #include "strata/core/volta_forever.hpp"
+ 
+ #include <algorithm>
+@@ -241,7 +242,7 @@ static VramPlan plan_vram_reserve(const VramPlanIn& in) {
+     }
+     p.min_reserve_bytes = p.min_kv_bytes + p.ws_pad;
+     // DFlash 2 on a card with hybrid experts (not the compact 16 GB mode): hold back what its weights, rings and graphs need, as --vram-reserve-mib 1850 does
+-    if (in.build_screen && !strata::ink::sm120_cfg(in.gpu_id).fast && strata::ink::InkDFlash2::requested()) p.min_reserve_bytes = std::max<size_t>(p.min_reserve_bytes, (size_t)(1850.0 + strata::ink::df2_big_mib(strata::ink::df2_variant(in.total_vram < (24ull << 30))) - strata::ink::df2_big_mib(strata::ink::Df2Variant{2, 2})) << 20);
++    if (in.build_screen && !strata::ink::sm120_cfg(in.gpu_id).fast && strata::ink::InkDFlash2::requested()) p.min_reserve_bytes = std::max<size_t>(p.min_reserve_bytes, (size_t)((strata::core::ink_tune_mib("STRATA_INK_DFLASH2_RESERVE_MIB") >= 0 ? (double)strata::core::ink_tune_mib("STRATA_INK_DFLASH2_RESERVE_MIB") : 1850.0) + strata::ink::df2_big_mib(strata::ink::df2_variant(in.total_vram < (24ull << 30))) - strata::ink::df2_big_mib(strata::ink::Df2Variant{2, 2})) << 20);
+     // RTX 50 fast path (the big-card rows, not the 16 GB compact mode, which has its own precheck with the same margin): the start must end with a crash margin free. The reserve above
+     // is what the K/V, workspaces and drafter are PLANNED to take; the real runner, K/V and DFlash 2 took ~370 MiB more, which left 24-32 MiB free on a 5090 whose other programs held
+     // 11.8-12.7 GB, and the first graph capture / top-k / tier swap then died (CUDA error 1 or out of memory). The old path keeps its sizing (same memory as main).
+diff --git a/engine/src/inkling2/cuda/ink_runner.cuh b/engine/src/inkling2/cuda/ink_runner.cuh
+index 140150a..4652d30 100644
+--- a/engine/src/inkling2/cuda/ink_runner.cuh
++++ b/engine/src/inkling2/cuda/ink_runner.cuh
+@@ -26,6 +26,7 @@
+ #include "strata/artifact/strata_reader.hpp"
+ #include "strata/core/ink_kv_grow.hpp"
+ #include "strata/core/ink_kv_reserve.hpp"
++#include "strata/core/ink_vram_tune.hpp"   // opt-in MiB overrides of the fixed reserves (unset: shipped numbers)
+ 
+ #include <algorithm>
+ #include <array>
+@@ -327,6 +328,7 @@ struct InkCudaModel {
+         if (vtot <= (10ull << 30)) return 896ull << 20;
+         return 1152ull << 20;
+ #else
++        if (const long long t = strata::core::ink_tune_mib("STRATA_INK_SAFETY_FLOOR_MIB"); t >= 0) return (size_t)t << 20;
+         return (vtot <= (10ull << 30)) ? (384ull << 20) : (512ull << 20);
+ #endif
+     }
+@@ -950,9 +952,13 @@ struct InkCudaModel {
+             size_t max_body_all = 0;
+             for (const auto& e : dir) max_body_all = std::max<size_t>(max_body_all, e.body_bytes);
+             const size_t pf_bytes = 2 * InkHybridEngine::pf_stage_size(max_body_all);
+-            const size_t hyb_post_res = opt5060.pack
++            size_t hyb_post_res = opt5060.pack
+                 ? std::max(reserve, (size_t)(960ull << 20) + wddm_floor / 2)
+                 : std::max(reserve, (size_t)(1408ull << 20) + wddm_floor / 2);
++            if (const long long t = strata::core::ink_tune_mib("STRATA_INK_HYBRID_RESERVE_MIB"); t >= 0) {
++                hyb_post_res = (size_t)t << 20;
++                std::fprintf(stderr, "[InkCUDA] STRATA_INK_HYBRID_RESERVE_MIB: %lld MiB stay free of experts on this hybrid load\n", t);
++            }
+             const size_t hyb_reserve = hyb_post_res + pf_bytes + (64ull << 20);
+             size_t vram_budget = (vfree > hyb_reserve) ? (vfree - hyb_reserve) : 0;
+             if (user_vram_cap < vram_budget) vram_budget = user_vram_cap;
+@@ -1246,7 +1252,8 @@ struct InkCudaModel {
+         const auto& ui = man.get("model.llm.unembed.weight");
+         if (build_screen && (ui.fmt == FMT_BF16 || ui.fmt == FMT_S6_K)) {
+             INK_CK(ink_cuda_mem_info(&vfree, &vtot));
+-            const size_t screen_min_vfree = ink_rtx5060ti_cfg(primary_gpu).pack ? (512ull << 20) : (2048ull << 20);
++            size_t screen_min_vfree = ink_rtx5060ti_cfg(primary_gpu).pack ? (512ull << 20) : (2048ull << 20);
++            if (const long long t = strata::core::ink_tune_mib("STRATA_INK_SCREEN_MIN_FREE_MIB"); t >= 0) screen_min_vfree = (size_t)t << 20;
+             if (vfree > screen_min_vfree) {
+                 unembed_screen.V = man.c.vocab_unpadded;
+                 unembed_screen.q8  = dalloc<int8_t>((size_t)unembed_screen.V * kInkHidden);
+@@ -2936,9 +2943,10 @@ struct InkCudaRunner {
+             // DFlash 2 as the drafter (STRATA_INK_DRAFTER=dflash2): its weights, rings and scratch come out of what the K/V may take
+             const size_t df2_extra = df2_replaces_dspark(m.path) ? ((opt5060_r.compact_vram && m.all_sf4_vram) ? df2_real_bytes(max_slots)
+                                                                                                                : ((df2_total_mib(df2_variant(vtot < (24ull << 30)), max_slots) + 180) << 20)) : 0ull;
+-            const size_t ws_reserve = df2_extra + ((opt5060_r.compact_vram && opt5060_r.compact_kv && m.all_sf4_vram)
++            size_t ws_reserve = df2_extra + ((opt5060_r.compact_vram && opt5060_r.compact_kv && m.all_sf4_vram)
+                 ? ((size_t)max_batch * (size_t)(520ull << 10) + kCompactWsConstBytes)
+                 : (strata::core::ink_runner_ws_reserve_bytes(max_slots, m.man.has_dspark) + (wddm_fl / 2) + rtx_extra_res));
++            if (const long long t = strata::core::ink_tune_mib("STRATA_INK_KV_WS_RESERVE_MIB"); t >= 0) ws_reserve = (size_t)t << 20;
+             swa_in_host = (opt5060_r.compact_vram && max_slots >= 16 && !m.ls_active);
+             std::memset(swa_pinned, 0, sizeof(swa_pinned));
+             n_swa_pinned = 0;

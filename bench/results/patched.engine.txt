@@ -1,0 +1,8 @@
+# patched: what the engine placed where (from its own start-up log)
+[strata] 2026-11-28 08:27:29 engine started: strata-inkling --serve --native Inkling-2-Mini-SQ-10.strata --max-context 32768 --vision Inkling-2-Mini-Vision-v2.strata --kv fp8 --draft on --vram-experts-gb 7.22
+[InkCUDA] Loaded Inkling-2-Mini-SQ-10.strata (SQ-10): trunk=1.87 GB (0.44s), experts=2701 VRAM / 371 host (4.99s, hyb=1, promo=0, pf_buf=64MB), sm120_tc=0, screen=1
+[InkCUDA] STRATA_INK_VERIFY_SHARED_KV: verify steps read each KV cell once per group of 8 rows (global visits with a host tail); bit-identical to the old kernel (start-up check passed)
+[InkCUDA] Auto Host KV Offload (kv_fmt=1, 1.76 GiB free VRAM): global KV = 16128 VRAM + 16640 mapped host tokens (268.1 MiB host RAM, max_ctx=32768)
+[InkDFlash2] DFlash 2 drafter on: dflash2.safetensors, 1 slot(s), weights 331 MiB + scratch 15 MiB (GPU memory taken 430 MiB), codebooks on the host (mapped), mix Q8 + SF4 block weights, loaded in 0.23 s
+[InkCUDA] memory: 1972 MiB free after load, runner+KV took 1282 MiB (max_batch=512), DSpark took 430 MiB, 260 MiB free now
+# nvidia-smi: NVIDIA GeForce RTX 3060, 11681 MiB, 12288 MiB, 4, 4

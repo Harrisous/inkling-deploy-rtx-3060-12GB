@@ -1,0 +1,37 @@
+{
+ "label": "baseline",
+ "model": "inkling-2-mini-sq-10",
+ "sanity": [
+  {
+   "question": "What is the capital of Australia? Answer with one word.",
+   "answer": "Canberra",
+   "ok": true
+  },
+  {
+   "question": "What is 17 times 23? Answer with the number only.",
+   "answer": "391",
+   "ok": true
+  },
+  {
+   "question": "What is the chemical symbol for gold? Answer with the symbol only.",
+   "answer": "Au",
+   "ok": true
+  },
+  {
+   "question": "How many days are there in a leap year? Answer with the number only.",
+   "answer": "366",
+   "ok": true
+  },
+  {
+   "question": "Which planet is the largest in our solar system? Answer with one word.",
+   "answer": "Jupiter",
+   "ok": true
+  },
+  {
+   "question": "Spell the word 'strata' backwards. Answer with the reversed word only.",
+   "answer": "atarts",
+   "ok": true
+  }
+ ],
+ "right": 6
+}
