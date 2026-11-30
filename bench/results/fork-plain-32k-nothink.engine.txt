@@ -1,0 +1,5 @@
+# fork-plain-32k-nothink: llama-server start-up and drafter lines, then the card after the run
+# image llamacpp-build:cuda13  cmd /src/build/bin/llama-server -m /models/fork-q2/Inkling-2-Mini-Q2K-Q2_0.gguf -ngl 99 -fa on -ctk q8_0 -ctv q8_0 -c 32768 -np 1 --backend-sampling --host 0.0.0.0 --port 8080 --alias inkling-mini --chat-template-kwargs {"reasoning_effort":"none"} --logit-bias 200008-100
+# env LLAMA_INKLING_CTRL_F16=1 IK_BATCH_MESSAGES=1 IK_SEGMENTED_IQ4=1 IK_SEGMENTED_Q6=1 IK_MIX_SPECIALIZE=1 IK_CTRL_APPLY8=1 
+0.00.607.685 W load: special_eos_id is not in special_eog_ids - the tokenizer config may be incorrect
+# nvidia-smi: NVIDIA GeForce RTX 3060, 10951 MiB, 12288 MiB, 4, 4

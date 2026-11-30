@@ -1,0 +1,8 @@
+# Toolchain for building csaben/llama.cpp (branch inkling-3090) for sm_86; the source is bind-mounted at /src.
+# See docs/prior-art.md ("Measured here") for how it is used.
+FROM nvidia/cuda:13.0.0-devel-ubuntu24.04
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential ca-certificates cmake git ninja-build libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+ENV LD_LIBRARY_PATH=/src/build/bin

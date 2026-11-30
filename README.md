@@ -31,6 +31,8 @@ One request at a time, thinking off, temperature 0. Short prompts generate 256 t
 - Numbers move by about 1 tok/s between runs, the code prompt by up to 3.
 - The best numbers others had published for this model on a real RTX 3060 12 GB were 45 to 67 tok/s
   ([prior art](docs/prior-art.md), with its limits).
+- This is not the fastest way to run the model on this card. A llama.cpp fork with a 2-bit GGUF decodes at about
+  116 tok/s here, with trade-offs: see [How this compares](#how-this-compares-with-other-ways-to-run-the-model).
 
 Reproduce with `./scripts/bench-all.sh` (about 12 minutes). The raw results are in [`bench/results/`](bench/results).
 
@@ -194,9 +196,34 @@ Before tuning, a survey of what others had published for this model on 12 GB car
 ([docs/prior-art.md](docs/prior-art.md)) found 45 to 67 tok/s as the best numbers on a real RTX 3060, all without a
 working drafter, and nobody running Strata 0.2.23 with DFlash 2 on this card.
 
-Two limits on that claim. Those numbers are other people's, on their prompts, and were not re-measured here. And the
-llama.cpp fork with the highest numbers on an RTX 3090 (`csaben/llama.cpp`, branch `inkling-3090`) has not been run on
-a 12 GB card by anyone, including here; it may be competitive.
+Those numbers are other people's, on their prompts, and were not re-measured here. Two routes were then run on this
+card with this repository's benchmark (same prompts, temperature 0, one request at a time):
+
+| On this RTX 3060 12 GB | code | chat | count | json | **mean** | after 4.6K | after 13.5K | after 27K |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| This repository (Strata, SQ-10, DFlash 2) | 71.4 | 63.6 | 134.9 | 78.8 | **87.1** | 73.6 | 69.1 | 41.3 |
+| `csaben/llama.cpp` `inkling-3090` fork, 2-bit GGUF, no drafter | 115.5 | 117.9 | 116.4 | 115.5 | **116.3** | 101.0 | 96.4 | 89.3 |
+| Same fork with its DSpark drafter (adaptive) | 112.3 | 115.4 | 113.1 | 112.7 | **113.4** | 99.5 | 94.1 | - |
+| Mainline llama.cpp b12826, UD-Q2_K_XL, DFlash 2 | 81.0 | 56.8 | 78.1 | 77.5 | **73.4** | 66.6 | 65.8 | - |
+
+**The fork is faster than this repository on this card**: by a third on short prompts (116 against 87 tok/s), by 37 to
+40% after a 4.6K- or 13.5K-token document, and by more than twice after 27K. It also reads prompts 1.55 times as fast.
+The fork's rows are at a 16K-token context, its 27K figure from a run at 32K; up to 48K fits on the card (64K does
+not load). Its drafter does not help here: it switches itself
+off. Mainline llama.cpp is slower than this repository, with or without a drafter.
+
+This repository is ahead in three cases:
+
+- **Highly predictable text.** On "count" Strata's drafter gives 135 tok/s against the fork's 116.
+- **Answers without thinking.** Asked for no thinking, Strata answers directly. llama.cpp (the fork and mainline) still
+  lets the model think first, 45 to 205 tokens on the six one-line sanity questions. The fork's row above is with
+  thinking forced off by banning the thinking token, which matches the kind of text Strata produced but is a hack: it
+  got 4 of the 6 sanity questions right, against 6 of 6 for Strata (and 6 of 6 for the fork when it is left to think).
+- **Images.** The fork's branch has no vision support.
+
+Not compared: answer quality. The fork runs a 2-bit quantization and Strata a different one (SQ-10); nothing beyond
+the sanity questions and the hidden code was checked for either. The full table, commands, versions and what could not
+be run are in [docs/prior-art.md](docs/prior-art.md#measured-here-2026-11-28).
 
 ## Quality
 
@@ -235,6 +262,7 @@ docker-compose.stock.yml   the official image, no build
 engine/                    Dockerfile and patches for the engine build
 scripts/                   init, status, smoke test, benchmark
 bench/results/             the measurements behind the table above
+bench/llamacpp/            scripts for the llama.cpp comparison runs
 docs/prior-art.md          what others measured before this
 docs/tuning-log.md         every experiment, and how to re-tune
 data/                      model files, presets, logs (not in git)

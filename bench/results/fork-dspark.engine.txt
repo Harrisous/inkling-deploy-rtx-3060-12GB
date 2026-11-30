@@ -1,0 +1,15 @@
+# fork-dspark: llama-server start-up and drafter lines, then the card after the run
+# image llamacpp-build:cuda13  cmd /src/build/bin/llama-server -m /models/fork-q2/Inkling-2-Mini-Q2K-Q2_0.gguf -ngl 99 -fa on -ctk q8_0 -ctv q8_0 -c 16384 -np 1 --backend-sampling --host 0.0.0.0 --port 8080 --alias inkling-mini --spec-type draft-dspark --spec-draft-model /models/dspark/dspark-Inkling-2-Mini-Q8_0_Old.gguf --spec-draft-n-max 3 --spec-draft-p-min 0
+# env IK_MIX_SPECIALIZE=1 IK_CTRL_APPLY8=1 IK_MR=1 LLAMA_DSPARK_ADAPTIVE=1 LLAMA_INKLING_CTRL_F16=1 IK_BATCH_MESSAGES=1 IK_SEGMENTED_IQ4=1 IK_SEGMENTED_Q6=1 
+0.00.541.768 E llama_init_from_model: failed to initialize the context: dflash requires ctx_other to be set (this warning is normal during memory fitting)
+0.00.708.825 W load: special_eos_id is not in special_eog_ids - the tokenizer config may be incorrect
+0.03.022.694 I common_speculative_init_result: loading draft model '/models/dspark/dspark-Inkling-2-Mini-Q8_0_Old.gguf'
+0.03.176.502 W load: special_eos_id is not in special_eog_ids - the tokenizer config may be incorrect
+0.03.298.064 I common_speculative_impl_draft_dflash: adding speculative implementation 'draft-dspark'
+0.03.298.065 I common_speculative_impl_draft_dflash: - n_max=3, n_min=0, p_min=0.00
+0.03.298.065 I common_speculative_impl_draft_dflash: - block_size=8, mask_token_id=0, n_extract=4
+0.03.298.081 I common_speculative_impl_draft_dspark: - sample_from_anchor=false
+0.46.344.767 I slot print_timing: id  0 | task 2912 | draft acceptance = 0.89796 (   44 accepted /    49 generated), mean len =  3.44
+1.00.609.591 I slot print_timing: id  0 | task 3061 | draft acceptance = 0.88710 (   55 accepted /    62 generated), mean len =  3.39
+1.02.722.339 I slot print_timing: id  0 | task 3207 | draft acceptance = 0.86567 (   58 accepted /    67 generated), mean len =  3.42
+# nvidia-smi: NVIDIA GeForce RTX 3060, 11555 MiB, 12288 MiB, 4, 4
